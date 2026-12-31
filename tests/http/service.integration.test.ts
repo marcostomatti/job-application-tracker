@@ -252,23 +252,30 @@ describe('what the service logs', () => {
     expect(raw).not.toContain(WRONG_TOKEN)
   }, PROCESS_TIMEOUT)
 
-  test('a sign-in body that is not valid JSON is refused without its text reaching the log', async () => {
-    const typedPassword = 'log-probe-typed-password'
+  /** One word, so a parser that quotes the word it stopped at quotes all of it. */
+  const TYPED_PASSWORD = 'logProbeTypedPassword'
+
+  test.each([
+    // The trailing comma is what makes it invalid: the whole body is on the parser's error.
+    ['with a trailing comma', `{"password":"${TYPED_PASSWORD}",}`],
+    // Without quotes, the parser's own message names the word it stopped at.
+    ['with an unquoted password', `{"password":${TYPED_PASSWORD}}`],
+  ])('a sign-in body %s is refused without its text reaching the log or the answer', async (_label, body) => {
     const service = await spawnService({ API_KEY: LOG_KEY, FIXTURE_WEB_DIST: NO_BUNDLE })
 
     const response = await fetch(`${service.origin}/auth/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-jat-csrf': '1' },
-      // The trailing comma is what makes it invalid.
-      body: `{"password":"${typedPassword}",}`,
+      body,
     })
-    await response.text()
+    const answer = await response.text()
     const { raw, entries } = await service.stop()
 
     expect(response.status).toBe(400)
     // The refusal is still logged, so the check below is not passing on an empty log.
     expect(entries.some((entry) => entry.level === 40 && entry.status === 400)).toBe(true)
-    expect(raw).not.toContain(typedPassword)
+    expect(raw).not.toContain(TYPED_PASSWORD)
+    expect(answer).not.toContain(TYPED_PASSWORD)
   }, PROCESS_TIMEOUT)
 
   test('a key shorter than a generated one starts the service and warns, naming neither key nor length', async () => {
