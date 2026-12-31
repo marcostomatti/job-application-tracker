@@ -17,6 +17,7 @@ import { ALL_TOOLS } from '../mcp/tools/index.ts'
 import { NotebookClient } from '../notebook/client.ts'
 import { readNotebookConfig } from '../notebook/config.ts'
 import { notebookStartup } from '../notebook/startup.ts'
+import { dropErrorBody } from './drop-error-body.ts'
 import { mountRoutes } from './routes/index.ts'
 import { postingTextRoutes } from './routes/posting-text.ts'
 
@@ -235,6 +236,8 @@ export async function startService(opts: StartOptions = {}): Promise<ServiceHand
             'network interface; run `bun run setApiKey --burn-after-reading` to replace it with a strong one.',
         )
       }
+      // The chassis parses bodies before this runs, so a parse error reaches this handler first.
+      app.use(dropErrorBody)
       app.use('/auth', authRouter(db, auth))
       app.use('/api', requireApiAccess(db, apiKey))
       mountRoutes(app, db, postingTextRoutes(webNotebookClient(process.env)))
