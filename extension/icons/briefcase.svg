@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- The toolbar icon. extension/scripts/icons.ts draws these same shapes into the PNGs; change both together. -->
+  <path fill-rule="evenodd" fill="#1f3a56"
+        d="M52 18h24a10 10 0 0 1 10 10v14h-10v-12h-24v12h-10v-14a10 10 0 0 1 10-10z"/>
+  <rect x="10" y="40" width="108" height="72" rx="12" fill="#2f6496"/>
+  <rect x="10" y="66" width="108" height="8" fill="#1f3a56"/>
+  <rect x="54" y="58" width="20" height="24" rx="4" fill="#f2c14e"/>
+</svg>

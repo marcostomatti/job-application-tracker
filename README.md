@@ -443,6 +443,21 @@ The twelve Open Notebook tools are added to that count only when a notebook is c
 answers at startup; a second log line then says `notebook tools on: 12 Open Notebook tools`,
 or `notebook tools off: <why>`. See "Open Notebook, an optional companion" above.
 
+### The browser extension's socket
+
+Set `EXTENSION_WS_PORT` and `bun run serve` also opens a WebSocket on that port, at
+`/extension`, for the Chrome extension in [extension/](extension/README.md). Unset, nothing
+starts. It binds `127.0.0.1` unless `EXTENSION_WS_HOST` says otherwise, so only this machine
+reaches it; put TLS in front before opening it to a network. A browser cannot put an `Authorization` header on a WebSocket, so the extension sends
+the `API_KEY` or an API token as its first message, and the socket closes on a wrong one. The
+upgrade is refused unless the `Origin` is an extension's; set `EXTENSION_ORIGINS` to your
+extension's id once you know it. `.env.example` lists the other settings: the route a LinkedIn
+capture is recorded under, and the notebook its text goes to.
+
+```sh
+EXTENSION_WS_PORT=3002 bun run serve
+```
+
 ### Two shapes of error
 
 A tool that fails inside the service returns `{ "error": { "name": "...", "message": "..." } }`
