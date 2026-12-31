@@ -232,7 +232,7 @@ holds short prompts to paste into a session, such as adding a posting or importi
 ## The HTTP service
 
 `bun run serve` starts the internal HTTP service: 29 routes under `/api` for the web app, and
-`GET /health`. It reads `DATABASE_URL` from `.env`, so run `bun run db:up` and
+the health routes. It reads `DATABASE_URL` from `.env`, so run `bun run db:up` and
 `bun run db:migrate` first. It listens on port 3000; `PORT` changes it.
 
 ```sh
@@ -250,7 +250,16 @@ shell does not read `.env`, so a shell variable named `API_KEY` is empty unless 
 service listens on **every network interface** and has no setting for a host, so a service with
 nothing checked would hand every route, writes included, to any machine on the network. `/api`
 answers 401 to a request with no good credential: the `API_KEY`, an API token, or a signed-in
-browser (see "Signing in" below). `/health` is not behind any of them and says only `ok` or `error`.
+browser (see "Signing in" below). The three health routes are not behind any of them:
+
+| Route | Answers |
+|---|---|
+| `GET /health` | `ok` or `error`, and nothing else |
+| `GET /health/ready` | 200 when the service is ready and 503 when it is not, with `postgres` and its state |
+| `GET /health/live` | 200 whenever the process answers |
+
+`postgres` there is the state from the start: the route runs no query, so it does not notice a
+database that goes away later.
 
 The rate limit is 1,000 requests a minute, ten times the package default, so a board that loads
 several routes at once does not trip it. When a built web app exists in `src/web/dist`, the same
@@ -276,7 +285,8 @@ is a string.
 
 The 401 is one body for all three causes, so it never tells a caller which check failed. The
 MCP server words the same failures the same way, with `{ "error": { "name", "message" } }`
-inside the tool result (see "Two shapes of error" below). `/health` is outside this envelope.
+inside the tool result (see "Two shapes of error" below). The health routes are outside this
+envelope.
 
 Two responses come from the package that runs the service and not from this code, so they are
 not in the envelope: a request body that is not valid JSON, or is over 1 MB, is answered with
@@ -383,19 +393,20 @@ process-level access: whoever can start the process, or reach the client that st
 every tool. Rely on who can run commands as you.
 
 **HTTP, opt-in.** Set `MCP_TRANSPORT=http` and the server listens on port 8080 (`PORT`
-changes it), with a health endpoint on port 3001 at `/health` (`HEALTH_PORT` changes it).
-Those are the defaults of the `@open-tomato/service-mcp` package that runs the server. A port
-that is taken stops the start with an error naming the setting, instead of moving to the next
-free port, because a client configured for one URL would not find the server on another.
+changes it), with a health endpoint on port 3001 at `/health` (`HEALTH_PORT` changes it), and
+`/health/ready` and `/health/live` beside it. Those are the defaults of the
+`@open-tomato/service-mcp` package that runs the server. A port that is taken stops the start
+with an error naming the setting, instead of moving to the next free port, because a client
+configured for one URL would not find the server on another.
 
 ```sh
 MCP_TRANSPORT=http bun run mcp
 ```
 
-**No key is checked on this port.** The package has no place to check a header and this
-repository does not add one, so the key from `setApiKey` is not consulted. Anyone who can
-reach the port can call every tool, including the ones that write and the ones that set a
-posting aside. The package binds **every network interface**, not only loopback (a socket
+**No key is checked on this port.** The package can check each request through its `authorize`
+option, and this repository does not set it, so the key from `setApiKey` is not consulted.
+Anyone who can reach the port can call every tool, including the ones that write and the ones
+that set a posting aside. The package binds **every network interface**, not only loopback (a socket
 listing shows `*:8080` and `*:3001`), so on a machine joined to a network the port is
 reachable from other machines. Use HTTP only behind a firewall that allows loopback alone, or
 where you put your own authenticating proxy in front of it. For HTTP that checks a key, use the
@@ -435,8 +446,9 @@ on any path, so `/mcp` is only a convention. Four things matter on a first conne
   the `initialize` response on every later request.
 - **Tool calls need the database.** Listing tools works without Postgres, but a tool that reads
   or writes returns `{"error":{"name":"InternalError","message":"internal error"}}` when the
-  database refuses the connection. The server hides the cause on purpose, and logs nothing about
-  it. Check that `DATABASE_URL` in `.env` names the port `bun run db:up` publishes
+  database refuses the connection. The server hides the cause on purpose: `bun run mcp` logs that
+  the call ended in an error, and not why, and the web app's MCP port logs nothing about it.
+  Check that `DATABASE_URL` in `.env` names the port `bun run db:up` publishes
   (`docker compose ps` shows it) and the password the container was created with.
 
 The twelve Open Notebook tools are added to that count only when a notebook is configured and
