@@ -80,4 +80,23 @@ describe('published tool input schemas', () => {
     expect(failureText(outcome)).toContain('Input validation error: Invalid arguments for tool registry_update')
     expect(failureText(outcome)).toContain('patch')
   })
+
+  // `createMCP` answers anything a handler throws with its own generic text, so a refusal that is
+  // thrown, and not returned, would reach the client as an internal error.
+  test('that refusal is returned by the handler, not thrown', async () => {
+    const handlers = new Map<string, (args: unknown) => Promise<unknown>>()
+    const recorder = {
+      registerTool: (name: string, _config: unknown, handler: (args: unknown) => Promise<unknown>) => {
+        handlers.set(name, handler)
+      },
+    } as unknown as McpServer
+    registerTools(recorder, untouchableDb(), registryTools)
+
+    const result = await handlers.get('registry_update')?.({ registry: 'route', id: 1, patch: { sort: 2 } })
+
+    expect(result).toMatchObject({
+      isError: true,
+      content: [{ type: 'text', text: expect.stringContaining('Invalid arguments for tool registry_update') }],
+    })
+  })
 })

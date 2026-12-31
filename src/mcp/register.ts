@@ -82,9 +82,10 @@ export function registerTools(server: McpServer, db: Db, definitions: readonly T
         ...(definition.annotations === undefined ? {} : { annotations: definition.annotations }),
       },
       async (args: unknown): Promise<CallToolResult> => {
-        const parsed = published === definition.input ? args : parseOwnInput(definition, args)
+        const own = published === definition.input ? { ok: true as const, data: args } : parseOwnInput(definition, args)
+        if (!own.ok) return own.refusal
         try {
-          return okResult(await definition.run(parsed, db))
+          return okResult(await definition.run(own.data, db))
         } catch (error: unknown) {
           return errorResult(error)
         }
@@ -93,16 +94,21 @@ export function registerTools(server: McpServer, db: Db, definitions: readonly T
   }
 }
 
+/** What a tool's own schema made of a call: the parsed input, or the result that refuses it. */
+type OwnInput = { readonly ok: true; readonly data: unknown } | { readonly ok: false; readonly refusal: CallToolResult }
+
 /**
  * Parses a call with the tool's own schema, after the SDK parsed it with the published one.
- * A refusal is thrown as the SDK's own `InvalidParams` error, worded as the SDK words it, so a
- * client cannot tell which of the two parses refused the call.
+ * A refusal is the result the SDK makes of its own `InvalidParams` error, in the same words, so a
+ * client cannot tell which of the two parses refused the call. It is returned and not thrown,
+ * because `createMCP` answers a throw with a generic internal error.
  */
-function parseOwnInput(definition: ToolDefinition, args: unknown): unknown {
+function parseOwnInput(definition: ToolDefinition, args: unknown): OwnInput {
   const result = definition.input.safeParse(args)
-  if (result.success) return result.data
-  throw new McpError(
+  if (result.success) return { ok: true, data: result.data }
+  const { message } = new McpError(
     ErrorCode.InvalidParams,
     `Input validation error: Invalid arguments for tool ${definition.name}: ${getParseErrorMessage(result.error)}`,
   )
+  return { ok: false, refusal: { isError: true, content: [{ type: 'text', text: message }] } }
 }

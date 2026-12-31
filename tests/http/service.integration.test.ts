@@ -110,6 +110,16 @@ describe('the service with a key and no web bundle', () => {
     expect(await response.json()).toEqual({ status: 'ok' })
   })
 
+  test('answers the readiness and liveness routes without a key, as the README says', async () => {
+    const ready = await fetch(`${origin}/health/ready`)
+    const live = await fetch(`${origin}/health/live`)
+
+    expect(ready.status).toBe(200)
+    expect(await ready.json()).toEqual({ status: 'ok', ready: true, dependencies: { postgres: 'running' } })
+    expect(live.status).toBe(200)
+    expect(await live.json()).toEqual({ live: true })
+  })
+
   test('/api without a bearer token answers 401', async () => {
     const response = await fetch(`${origin}/api/postings`)
 
@@ -242,6 +252,32 @@ describe('what the service logs', () => {
     expect(raw).not.toContain(WRONG_TOKEN)
   }, PROCESS_TIMEOUT)
 
+  /** One word, so a parser that quotes the word it stopped at quotes all of it. */
+  const TYPED_PASSWORD = 'logProbeTypedPassword'
+
+  test.each([
+    // The trailing comma is what makes it invalid: the whole body is on the parser's error.
+    ['with a trailing comma', `{"password":"${TYPED_PASSWORD}",}`],
+    // Without quotes, the parser's own message names the word it stopped at.
+    ['with an unquoted password', `{"password":${TYPED_PASSWORD}}`],
+  ])('a sign-in body %s is refused without its text reaching the log or the answer', async (_label, body) => {
+    const service = await spawnService({ API_KEY: LOG_KEY, FIXTURE_WEB_DIST: NO_BUNDLE })
+
+    const response = await fetch(`${service.origin}/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-jat-csrf': '1' },
+      body,
+    })
+    const answer = await response.text()
+    const { raw, entries } = await service.stop()
+
+    expect(response.status).toBe(400)
+    // The refusal is still logged, so the check below is not passing on an empty log.
+    expect(entries.some((entry) => entry.level === 40 && entry.status === 400)).toBe(true)
+    expect(raw).not.toContain(TYPED_PASSWORD)
+    expect(answer).not.toContain(TYPED_PASSWORD)
+  }, PROCESS_TIMEOUT)
+
   test('a key shorter than a generated one starts the service and warns, naming neither key nor length', async () => {
     const shortKey = 'short-probe-key'
     const service = await spawnService({ API_KEY: shortKey, FIXTURE_WEB_DIST: NO_BUNDLE })
@@ -252,7 +288,8 @@ describe('what the service logs', () => {
     const warnings = entries.filter((entry) => entry.level === 40)
     expect(warnings).toHaveLength(1)
     const extras = Object.keys(warnings[0] ?? {}).filter(
-      (name) => !['level', 'time', 'pid', 'hostname', 'service', 'msg'].includes(name),
+      // The chassis binds `instanceId`, a random id for this start, on every line it logs.
+      (name) => !['level', 'time', 'pid', 'hostname', 'service', 'instanceId', 'msg'].includes(name),
     )
     expect(extras).toEqual([])
     expect(String(warnings[0]?.msg)).toMatch(/shorter/)
