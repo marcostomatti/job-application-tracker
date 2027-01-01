@@ -12,6 +12,8 @@ import { parseAuthConfig, type AuthConfig } from '../auth/config.ts'
 import { authRouter } from '../auth/routes.ts'
 import { DEFAULT_BACKUP_DIR, startBackupSchedule, type BackupWiring } from '../backup/schedule.ts'
 import { closeDb, getDb } from '../data/client.ts'
+import { startExtensionFromEnv } from '../extension/startup.ts'
+import type { ExtensionSocket } from '../extension/socket.ts'
 import { startMcpListener, type McpListener } from '../mcp/http-listener.ts'
 import { ALL_TOOLS } from '../mcp/tools/index.ts'
 import { NotebookClient } from '../notebook/client.ts'
@@ -250,9 +252,13 @@ export async function startService(opts: StartOptions = {}): Promise<ServiceHand
     },
   })
   let mcp: McpListener | undefined
+  let extension: ExtensionSocket | undefined
   try {
     mcp = await startMcp(db, apiKey, mcpPort)
+    // Off unless EXTENSION_WS_PORT is set; see src/extension/config.ts.
+    extension = startExtensionFromEnv(db, apiKey, process.env, createLogger('extension'))
   } catch (error: unknown) {
+    await mcp?.stop().catch(() => undefined)
     // A port that is taken stops the start, as a taken web port does, instead of running half.
     // The start's own error is the one rethrown, even when the cleanup fails too.
     await service.stop().catch(() => undefined)
@@ -269,6 +275,7 @@ export async function startService(opts: StartOptions = {}): Promise<ServiceHand
         await (await backups)?.stop()
       } finally {
         try {
+          await extension?.stop().catch(() => undefined)
           await mcp?.stop()
         } finally {
           await service.stop()

@@ -22,3 +22,6 @@ backups/
 
 # The built web app; `bun run build:web` makes it.
 src/web/dist/
+
+# The built extension; `bun run build:extension` makes it.
+extension/dist/
